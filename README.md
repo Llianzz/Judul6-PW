@@ -1,4 +1,3 @@
-Berikut adalah deskripsi 2 paragraf yang profesional dan cocok untuk laporan Tugas Akhir atau portofolio kamu:
 
 Weazer Report adalah sebuah website pemantauan cuaca berbasis web yang dirancang untuk menyajikan informasi meteorologi secara real-time dan komprehensif. Mengusung antarmuka modern dengan konsep dashboard futuristik, aplikasi ini mengintegrasikan data akurat dari OpenWeatherMap API untuk menampilkan kondisi cuaca terkini, kelembaban, kecepatan angin, hingga prakiraan cuaca selama lima hari ke depan. Pengguna dapat dengan mudah mencari lokasi spesifik di seluruh dunia melalui fitur pencarian cerdas yang dilengkapi autocomplete, serta melihat koordinat lokasi secara visual melalui integrasi peta interaktif.
 
