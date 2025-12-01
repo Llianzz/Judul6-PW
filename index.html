@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weazer Report</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Outfit', 'sans-serif'] },
+                    colors: {
+                        dark: '#0f172a',
+                        cardDark: '#1e293b',
+                        cardLight: '#ffffff',
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <style>
+        body { overflow-x: hidden; transition: background-color 0.3s, color 0.3s; }
+        
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(0,0,0,0.05);
+        }
+        .dark .glass {
+            background: rgba(30, 41, 59, 0.7);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .animate-enter { 
+            animation: enter 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; 
+            opacity: 0; 
+            transform: translateY(20px); 
+        }
+        @keyframes enter { to { opacity: 1; transform: translateY(0); } }
+
+        .delay-100 { animation-delay: 100ms; }
+        .delay-200 { animation-delay: 200ms; }
+        .delay-300 { animation-delay: 300ms; }
+        .delay-400 { animation-delay: 400ms; }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 5px solid rgba(59, 130, 246, 0.3);
+            border-radius: 50%;
+            border-top-color: #3b82f6;
+            animation: spin 1s ease-in-out infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .loading-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(4px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            transition: opacity 0.3s;
+        }
+        .dark .loading-overlay {
+            background: rgba(15, 23, 42, 0.8);
+        }
+        .loading-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-white transition-colors duration-300">
+
+    <aside class="w-20 lg:w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between transition-colors duration-300 z-50 shadow-sm">
+        <div>
+            <div class="h-20 flex items-center justify-center lg:justify-start lg:px-6 border-b border-slate-200 dark:border-slate-800">
+                <i class="fa-solid fa-meteor text-blue-600 dark:text-blue-500 text-2xl animate-pulse"></i>
+                <span class="hidden lg:block ml-3 font-bold text-xl tracking-wider text-slate-800 dark:text-white">WEAZER<span class="text-blue-600 dark:text-blue-500">REPORT</span></span>
+            </div>
+            
+            <nav class="mt-8 px-4 space-y-2">
+                <a href="#" class="flex items-center p-3 rounded-xl bg-blue-600 text-white shadow-lg shadow-blue-500/30 transition-transform hover:scale-105">
+                    <i class="fa-solid fa-house w-6 text-center"></i>
+                    <span class="hidden lg:block ml-3 font-medium">Dashboard</span>
+                </a>
+                <div class="pt-4 pb-2">
+                    <p class="hidden lg:block px-3 text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Favorite Cities</p>
+                </div>
+                <div id="favoritesList" class="space-y-1 overflow-y-auto max-h-[40vh] custom-scroll">
+                </div>
+            </nav>
+        </div>
+
+        <div class="p-4 border-t border-slate-200 dark:border-slate-800">
+            <button id="themeToggle" class="w-full flex items-center justify-center lg:justify-start p-3 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 transition">
+                <i class="fa-solid fa-sun dark:hidden text-orange-500"></i>
+                <i class="fa-solid fa-moon hidden dark:block text-yellow-400"></i>
+                <span class="hidden lg:block ml-3 text-sm font-medium">Switch Theme</span>
+            </button>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col relative overflow-hidden bg-slate-50 dark:bg-slate-950 transition-colors duration-300">
+        
+        <div id="loadingOverlay" class="loading-overlay hidden">
+            <div class="flex flex-col items-center gap-4">
+                <div class="spinner"></div>
+                <p class="font-medium animate-pulse">Updating Data...</p>
+            </div>
+        </div>
+
+        <div class="absolute top-[-10%] left-[20%] w-[500px] h-[500px] bg-blue-500/10 dark:bg-blue-600/20 rounded-full blur-[120px] pointer-events-none"></div>
+        <div class="absolute bottom-[-10%] right-[-10%] w-[600px] h-[600px] bg-purple-500/10 dark:bg-purple-600/10 rounded-full blur-[100px] pointer-events-none"></div>
+
+        <header class="h-20 glass flex items-center justify-between px-6 z-40 sticky top-0 transition-colors duration-300">
+            <div class="flex items-center text-slate-500 dark:text-slate-400 text-sm font-medium">
+                <span id="currentDate">Loading...</span>
+            </div>
+
+            <div class="relative group w-full max-w-md mx-4">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                    <i class="fa-solid fa-search text-slate-400 group-focus-within:text-blue-500 transition"></i>
+                </div>
+                <input type="text" id="cityInput" class="block w-full pl-10 pr-4 py-2 rounded-full bg-white dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all shadow-sm" placeholder="Search city...">
+                <div id="suggestions" class="absolute top-full mt-2 w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-50 hidden overflow-hidden"></div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <button id="refreshBtn" class="p-2 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-white transition hover:rotate-180 duration-500"><i class="fa-solid fa-arrows-rotate"></i></button>
+                <button id="unitToggle" class="px-3 py-1 text-xs font-bold rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition shadow-sm">°C</button>
+            </div>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-6 lg:p-8 custom-scroll z-10">
+            <div id="dashboardContent" class="space-y-6">
+                
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-1 rounded-3xl bg-gradient-to-br from-blue-500 to-blue-700 dark:from-blue-600 dark:to-blue-900 p-8 text-white relative overflow-hidden shadow-xl animate-enter">
+                        <div class="absolute top-0 right-0 p-8 opacity-20">
+                            <i class="fa-solid fa-cloud text-9xl"></i>
+                        </div>
+                        
+                        <div class="relative z-10 flex flex-col h-full justify-between">
+                            <div>
+                                <div class="flex items-center justify-between mb-1">
+                                    <div class="flex items-center gap-2">
+                                        <h2 id="cityName" class="text-3xl font-bold">--</h2>
+                                    </div>
+                                    <button id="favBtn" class="w-10 h-10 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-sm flex items-center justify-center transition active:scale-95">
+                                        <i id="favIcon" class="fa-regular fa-heart text-xl"></i>
+                                    </button>
+                                </div>
+                                <p id="weatherDesc" class="text-blue-100 capitalize text-lg">Loading...</p>
+                            </div>
+                            
+                            <div class="my-6">
+                                <span id="mainTemp" class="text-7xl font-bold tracking-tighter">--°</span>
+                            </div>
+                            
+                            <div class="grid grid-cols-2 gap-4 bg-white/20 rounded-2xl p-4 backdrop-blur-md border border-white/10">
+                                <div>
+                                    <p class="text-xs text-blue-100 uppercase font-bold">Humidity</p>
+                                    <p id="humidity" class="text-lg font-semibold">--%</p>
+                                </div>
+                                <div>
+                                    <p class="text-xs text-blue-100 uppercase font-bold">Wind</p>
+                                    <p id="windSpeed" class="text-lg font-semibold">-- km/h</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-2 grid grid-cols-1 gap-6">
+                        <div class="rounded-3xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-6 animate-enter delay-100 shadow-sm transition-colors duration-300">
+                            <div class="flex justify-between items-center mb-4">
+                                <h3 class="font-bold text-slate-700 dark:text-slate-200">Temperature Trend (24h)</h3>
+                                <i class="fa-solid fa-chart-line text-blue-500"></i>
+                            </div>
+                            <div class="h-48 w-full">
+                                <canvas id="tempChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="rounded-3xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden h-48 lg:h-56 relative animate-enter delay-200 shadow-sm transition-colors duration-300">
+                             <div id="map" class="w-full h-full z-0"></div>
+                             <div class="absolute bottom-2 left-2 bg-white/90 dark:bg-slate-900/90 px-3 py-1 rounded text-xs text-slate-600 dark:text-slate-300 z-[400] shadow-md border border-slate-200 dark:border-slate-700">
+                                 <i class="fa-solid fa-location-crosshairs mr-1"></i> <span id="coords">--</span>
+                             </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="animate-enter delay-300">
+                    <h3 class="text-xl font-bold mb-4 text-slate-700 dark:text-slate-300">5 Days Forecast</h3>
+                    <div id="forecastGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
+                    </div>
+                </div>
+            </div>
+            
+            <footer class="mt-12 text-center text-slate-400 text-sm pb-4 animate-enter delay-400">
+                <p>Weazer Report &copy; 2025</p>
+            </footer>
+        </div>
+    </main>
+
+    <script>
+        let currentCity = localStorage.getItem('lastCity') || 'Jakarta';
+        let isMetric = true;
+        let map, chart;
+        let updateInterval;
+        let tileLayer;
+
+        const els = {
+            cityInput: document.getElementById('cityInput'),
+            loader: document.getElementById('loadingOverlay'),
+            suggestions: document.getElementById('suggestions'),
+            cityName: document.getElementById('cityName'),
+            mainTemp: document.getElementById('mainTemp'),
+            weatherDesc: document.getElementById('weatherDesc'),
+            humidity: document.getElementById('humidity'),
+            windSpeed: document.getElementById('windSpeed'),
+            coords: document.getElementById('coords'),
+            forecastGrid: document.getElementById('forecastGrid'),
+            favoritesList: document.getElementById('favoritesList'),
+            dateDisplay: document.getElementById('currentDate'),
+            themeToggle: document.getElementById('themeToggle'),
+            favBtn: document.getElementById('favBtn'),
+            favIcon: document.getElementById('favIcon')
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initTheme();
+            initMap();
+            initChart();
+            updateDate();
+            renderFavorites();
+            fetchWeatherData(currentCity);
+
+            document.getElementById('refreshBtn').addEventListener('click', () => fetchWeatherData(currentCity));
+            document.getElementById('unitToggle').addEventListener('click', toggleUnit);
+            els.themeToggle.addEventListener('click', toggleTheme);
+            els.cityInput.addEventListener('keypress', (e) => { if(e.key === 'Enter') searchCity(); });
+            els.favBtn.addEventListener('click', toggleFavorite);
+            
+            updateInterval = setInterval(() => fetchWeatherData(currentCity), 300000);
+            setInterval(updateDate, 60000);
+        });
+
+        function initTheme() {
+            const savedTheme = localStorage.getItem('theme');
+            if (savedTheme === 'light') {
+                document.documentElement.classList.remove('dark');
+            } else {
+                document.documentElement.classList.add('dark');
+            }
+        }
+
+        function toggleTheme() {
+            const html = document.documentElement;
+            html.classList.toggle('dark');
+            const isDark = html.classList.contains('dark');
+            localStorage.setItem('theme', isDark ? 'dark' : 'light');
+            updateMapTheme(isDark);
+            updateChartTheme(isDark);
+        }
+
+        async function fetchWeatherData(city) {
+            showLoader(true);
+            try {
+                const resCurrent = await fetch(`api.php?city=${city}&mode=weather`);
+                const dataCurrent = await resCurrent.json();
+                if(resCurrent.status !== 200) throw new Error(dataCurrent.error || 'City not found');
+
+                const { lat, lon } = dataCurrent.coord;
+                const resForecast = await fetch(`api.php?lat=${lat}&lon=${lon}&mode=forecast`);
+                const dataForecast = await resForecast.json();
+
+                currentCity = dataCurrent.name;
+                updateCurrentUI(dataCurrent);
+                updateForecastUI(dataForecast);
+                updateMap(lat, lon);
+                updateChart(dataForecast.list);
+                updateFavIconState();
+
+                localStorage.setItem('lastCity', currentCity);
+                els.cityInput.value = '';
+                els.suggestions.classList.add('hidden');
+
+            } catch (err) {
+                console.error(err);
+                els.cityInput.classList.add('ring-2', 'ring-red-500');
+                setTimeout(() => els.cityInput.classList.remove('ring-2', 'ring-red-500'), 1000);
+            } finally {
+                showLoader(false);
+            }
+        }
+
+        function updateCurrentUI(data) {
+            const countryHTML = `<span class="align-middle ml-2 text-sm font-bold bg-white/20 text-white px-2 py-0.5 rounded border border-white/20 shadow-sm">${data.sys.country}</span>`;
+            els.cityName.innerHTML = data.name + countryHTML;
+            els.weatherDesc.textContent = data.weather[0].description;
+            els.mainTemp.textContent = formatTemp(data.main.temp);
+            els.humidity.textContent = data.main.humidity + "%";
+            els.windSpeed.textContent = Math.round(data.wind.speed) + " km/h";
+            els.coords.textContent = `${data.coord.lat}, ${data.coord.lon}`;
+        }
+
+        function updateForecastUI(data) {
+            els.forecastGrid.innerHTML = '';
+            const daily = data.list.filter(item => item.dt_txt.includes("12:00:00"));
+
+            daily.slice(0, 5).forEach((day, idx) => {
+                const date = new Date(day.dt * 1000);
+                const dayName = date.toLocaleDateString('id-ID', {weekday: 'long'});
+                const iconUrl = `https://openweathermap.org/img/wn/${day.weather[0].icon}@2x.png`;
+                
+                const card = document.createElement('div');
+                card.className = "bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-4 rounded-2xl flex flex-col items-center hover:shadow-lg hover:-translate-y-1 transition-all duration-300 group cursor-pointer";
+                card.innerHTML = `
+                    <p class="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase mb-2">${dayName}</p>
+                    <img src="${iconUrl}" class="w-12 h-12 mb-2 group-hover:scale-110 transition-transform">
+                    <p class="text-xl font-bold text-slate-800 dark:text-white">${formatTemp(day.main.temp)}</p>
+                    <p class="text-xs text-slate-500 capitalize">${day.weather[0].main}</p>
+                `;
+                els.forecastGrid.appendChild(card);
+            });
+        }
+
+        function initMap() {
+            map = L.map('map', { zoomControl: false }).setView([-6.2088, 106.8456], 10);
+            const isDark = document.documentElement.classList.contains('dark');
+            updateMapTheme(isDark);
+        }
+
+        function updateMapTheme(isDark) {
+            if (tileLayer) map.removeLayer(tileLayer);
+            const url = isDark 
+                ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png' 
+                : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+            tileLayer = L.tileLayer(url, {
+                attribution: '&copy; CARTO',
+                subdomains: 'abcd',
+                maxZoom: 19
+            }).addTo(map);
+        }
+
+        function updateMap(lat, lon) {
+            if(map) {
+                map.setView([lat, lon], 12);
+                map.eachLayer((layer) => { if (layer instanceof L.Marker) map.removeLayer(layer); });
+                L.marker([lat, lon]).addTo(map);
+            }
+        }
+
+        function initChart() {
+            const ctx = document.getElementById('tempChart').getContext('2d');
+            const isDark = document.documentElement.classList.contains('dark');
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Temp',
+                        data: [],
+                        borderColor: '#3b82f6',
+                        backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                        borderWidth: 2,
+                        tension: 0.4,
+                        fill: true,
+                        pointBackgroundColor: isDark ? '#ffffff' : '#1e293b'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { 
+                            grid: { color: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)' }, 
+                            ticks: { color: isDark ? '#94a3b8' : '#64748b' } 
+                        },
+                        x: { 
+                            grid: { display: false }, 
+                            ticks: { color: isDark ? '#94a3b8' : '#64748b' } 
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateChartTheme(isDark) {
+            if(!chart) return;
+            const textColor = isDark ? '#94a3b8' : '#64748b';
+            const gridColor = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+            const pointColor = isDark ? '#ffffff' : '#1e293b';
+            chart.options.scales.y.grid.color = gridColor;
+            chart.options.scales.y.ticks.color = textColor;
+            chart.options.scales.x.ticks.color = textColor;
+            chart.data.datasets[0].pointBackgroundColor = pointColor;
+            chart.update();
+        }
+
+        function updateChart(list) {
+            const slicedData = list.slice(0, 8);
+            const labels = slicedData.map(item => {
+                const d = new Date(item.dt * 1000);
+                return d.getHours() + ':00';
+            });
+            const temps = slicedData.map(item => item.main.temp);
+            chart.data.labels = labels;
+            chart.data.datasets[0].data = temps;
+            chart.update();
+        }
+
+        function searchCity() {
+            const val = els.cityInput.value.trim();
+            if(val) {
+                fetchWeatherData(val);
+                els.suggestions.classList.add('hidden');
+            }
+        }
+
+        function formatTemp(temp) {
+            return !isMetric ? Math.round((temp * 9/5) + 32) + '°F' : Math.round(temp) + '°C';
+        }
+
+        function toggleUnit() {
+            isMetric = !isMetric;
+            document.getElementById('unitToggle').textContent = isMetric ? '°C' : '°F';
+            fetchWeatherData(currentCity);
+        }
+
+        function showLoader(show) {
+            if(show) els.loader.classList.remove('hidden');
+            else els.loader.classList.add('hidden');
+        }
+
+        function updateDate() {
+            const now = new Date();
+            els.dateDisplay.textContent = now.toLocaleDateString('id-ID', { weekday:'long', year:'numeric', month:'long', day:'numeric' }) + ' | ' + now.toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'});
+        }
+
+        function toggleFavorite() {
+            let favorites = JSON.parse(localStorage.getItem('favorites')) || [];
+            if(favorites.includes(currentCity)) {
+                favorites = favorites.filter(c => c !== currentCity);
+            } else {
+                favorites.push(currentCity);
+            }
+            localStorage.setItem('favorites', JSON.stringify(favorites));
+            updateFavIconState();
+            renderFavorites();
+        }
+
+        function updateFavIconState() {
+            let favorites = JSON.parse(localStorage.getItem('favorites')) || [];
+            if(favorites.includes(currentCity)) {
+                els.favIcon.classList.remove('fa-regular');
+                els.favIcon.classList.add('fa-solid');
+            } else {
+                els.favIcon.classList.remove('fa-solid');
+                els.favIcon.classList.add('fa-regular');
+            }
+        }
+
+        function removeFavorite(city, event) {
+            if(event) event.stopPropagation();
+            let favorites = JSON.parse(localStorage.getItem('favorites')) || [];
+            favorites = favorites.filter(c => c !== city);
+            localStorage.setItem('favorites', JSON.stringify(favorites));
+            renderFavorites();
+            if(city === currentCity) updateFavIconState();
+        }
+
+        function renderFavorites() {
+            const favorites = JSON.parse(localStorage.getItem('favorites')) || [];
+            els.favoritesList.innerHTML = '';
+            if(favorites.length === 0) {
+                els.favoritesList.innerHTML = '<p class="text-xs text-center text-slate-400 py-4 italic">No saved locations</p>';
+                return;
+            }
+            favorites.forEach(city => {
+                const div = document.createElement('div');
+                div.className = "flex items-center justify-between p-3 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition group";
+                div.onclick = () => fetchWeatherData(city);
+                div.innerHTML = `
+                    <div class="flex items-center text-slate-600 dark:text-slate-300 group-hover:text-blue-600 dark:group-hover:text-white">
+                        <i class="fa-solid fa-location-dot text-xs mr-3 text-slate-400 dark:text-slate-500 group-hover:text-blue-500"></i>
+                        <span class="text-sm font-medium">${city}</span>
+                    </div>
+                    <button onclick="removeFavorite('${city}', event)" class="text-slate-300 hover:text-red-500 transition opacity-0 group-hover:opacity-100">
+                        <i class="fa-solid fa-trash-can text-xs"></i>
+                    </button>
+                `;
+                els.favoritesList.appendChild(div);
+            });
+        }
+
+        const cities = ["Jakarta", "Bandung", "Surabaya", "Medan", "Bali", "Yogyakarta", "Semarang", "London", "Tokyo", "New York", "Singapore", "Paris"];
+        els.cityInput.addEventListener('input', (e) => {
+            const val = e.target.value.toLowerCase();
+            els.suggestions.innerHTML = '';
+            if(val.length < 2) { els.suggestions.classList.add('hidden'); return; }
+            
+            const match = cities.filter(c => c.toLowerCase().includes(val));
+            if(match.length > 0) {
+                els.suggestions.classList.remove('hidden');
+                match.forEach(c => {
+                    const d = document.createElement('div');
+                    d.className = "p-3 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer text-sm text-slate-700 dark:text-slate-300";
+                    d.textContent = c;
+                    d.onclick = () => { els.cityInput.value = c; searchCity(); };
+                    els.suggestions.appendChild(d);
+                })
+            } else els.suggestions.classList.add('hidden');
+        });
+
+        document.addEventListener('click', (e) => {
+            if(!els.cityInput.contains(e.target) && !els.suggestions.contains(e.target)) els.suggestions.classList.add('hidden');
+        });
+    </script>
+</body>
+</html>
